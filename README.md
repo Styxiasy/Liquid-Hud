@@ -104,7 +104,7 @@ Two definitions:
 
 ## Download
 
-Get the latest installer and portable executable from [GitHub Releases](https://github.com/Styxiasy/AMD-Liquid-HUD/releases). Release notes live in [docs/release-notes](docs/release-notes).
+Get the latest installer and portable executable from [GitHub Releases](https://github.com/Styxiasy/Liquid-Hud/releases). Release notes live in [docs/release-notes](docs/release-notes).
 
 ## Build and test
 
@@ -140,7 +140,7 @@ scripts/smoke-test.js          headless browser smoke test (npm run test:smoke)
 web/fonts.css, web/fonts/      bundled Inter and Space Grotesk, offline
 src-tauri/src/                 Rust desktop backend (PDH, ADLX, NVML, PawnIO, ETW, windows)
 src-tauri/capabilities/        window permissions
-docs/new-*.png                 screenshots of the 4.4 interface
+docs/new-*.png                 screenshots of the current interface
 docs/overlay-hardware-qa.md    real-hardware overlay checklist (mixed DPI and multi-monitor)
 ```
 

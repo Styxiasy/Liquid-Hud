@@ -15,26 +15,12 @@ mod hardware;
 mod nvml;
 mod shell;
 
-/// Runs before the page's own scripts. It does two things the page expects from
-/// its Tauri host: it supplies the bundled fonts (the page's own @import points
-/// at Google Fonts, which would otherwise fail offline), and it asks Rust to
-/// size the window to the panel the interface is currently showing. Neither
-/// changes the page's markup, styles or logic.
+/// Runs before the page's own scripts. It asks Rust to size the window to the
+/// panel the interface is currently showing. The page links its bundled
+/// fonts.css directly, so no extra font work is needed here. It does not
+/// change the page's markup, styles or logic.
 const INIT_SCRIPT: &str = r#"
 (function () {
-  function injectFonts() {
-    if (document.getElementById('hud-local-fonts')) return;
-    fetch('fonts.css')
-      .then(function (response) { return response.text(); })
-      .then(function (css) {
-        var style = document.createElement('style');
-        style.id = 'hud-local-fonts';
-        style.textContent = css;
-        document.head.appendChild(style);
-      })
-      .catch(function () { /* the page falls back to system fonts */ });
-  }
-
   function fit() {
     try {
       // Only the settings window asks to be sized to its panel. The overlay
@@ -69,8 +55,6 @@ const INIT_SCRIPT: &str = r#"
   }
 
   function boot() {
-    injectFonts();
-
     var attempts = 0;
     (function tryFit() {
       if (fit()) return;
@@ -273,7 +257,11 @@ fn toggle_overlay(app: tauri::AppHandle) -> bool {
 /// launcher for any address.
 #[tauri::command]
 fn open_url(url: String) -> Result<bool, String> {
-    if !url.starts_with("https://github.com/Styxiasy/AMD-Liquid-HUD/releases") {
+    // The repository was renamed from AMD-Liquid-HUD to Liquid-Hud. Links from
+    // older releases still use the old name, so both paths are accepted.
+    let allowed = url.starts_with("https://github.com/Styxiasy/Liquid-Hud/releases")
+        || url.starts_with("https://github.com/Styxiasy/AMD-Liquid-HUD/releases");
+    if !allowed {
         return Err("Only the release page can be opened.".to_string());
     }
     #[cfg(target_os = "windows")]
@@ -369,11 +357,10 @@ fn diagnostics_info() -> String {
     lines.join("\n")
 }
 
-/// Sizes the window to the panel the interface is showing, and in the game
-/// overlay layout pins it against the chosen screen edge. The interface hides
-/// its DEMO/USER-MODE badge below a 470 px viewport, so the window never goes
-/// narrower than 480 except in the vertical and overlay layouts, which hide
-/// those elements by design.
+/// Sizes the settings window to the panel the interface is showing. The
+/// in-game strip is pinned against the chosen screen edge by `fit_overlay`
+/// instead. The window is the content, so there is no floor above the content
+/// width: the page carries its own gutter.
 #[tauri::command]
 fn fit_window(
     window: tauri::WebviewWindow,
@@ -383,25 +370,13 @@ fn fit_window(
     side: Option<String>,
     pin: Option<bool>,
 ) {
-    let overlay = layout == "overlay" || layout == "mini";
-    let top = layout == "mini";
-    // The strip is 186 px wide at 100% and shrinks with the size control, so
+    let overlay = layout == "overlay";
+    // The strip is 246 px wide at 100% and shrinks with the size control, so
     // the overlay window follows it down to the narrowest the page can draw
     // (150 px) instead of leaving a transparent band beside a smaller panel.
-    // The window is the content, so there is no floor above the content width:
-    // a 480px floor on a 390px panel was itself a source of empty bands.
-    let minimum = if layout == "overlay" {
-        150.0
-    } else if layout == "vertical" {
-        200.0
-    } else if top {
-        100.0
-    } else {
-        0.0
-    };
+    let minimum = if overlay { 150.0 } else { 0.0 };
     // The strip sits on top of a game, so it keeps no transparent margin
     // around itself: a transparent pixel still takes the mouse.
-    // The panel carries its own gutter now, so the window adds nothing to it.
     let padding = if overlay { 2.0 } else { 0.0 };
     let target_width = (width.max(minimum) + padding).clamp(100.0, 1400.0);
     let target_height = (height + padding).clamp(120.0, 1400.0);

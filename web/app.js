@@ -10,8 +10,8 @@
     return;
   }
   const I18N = window.HudI18n || null;
-  const APP_VERSION = "4.4.0";
-  const RELEASES_URL = "https://github.com/Styxiasy/AMD-Liquid-HUD/releases";
+  const APP_VERSION = "4.4.1";
+  const RELEASES_URL = "https://github.com/Styxiasy/Liquid-Hud/releases";
 
   const $ = function (id) { return document.getElementById(id); };
   const params = new URLSearchParams(location.search);
@@ -211,17 +211,24 @@
     return !(state.reduceMotion === true || (reduceQuery && reduceQuery.matches));
   }
 
+  const motionCache = {};
+
   function motionMs(name, fallback) {
     if (!motionEnabled()) return 0;
-    const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    const value = parseFloat(raw);
-    if (!Number.isFinite(value)) return fallback;
-    return raw.indexOf("ms") !== -1 ? value : value * 1000;
+    if (motionCache[name] === undefined) {
+      const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      const value = parseFloat(raw);
+      motionCache[name] = Number.isFinite(value) ? (raw.indexOf("ms") !== -1 ? value : value * 1000) : fallback;
+    }
+    return motionCache[name];
   }
 
   function motionEase(fallback) {
-    const raw = getComputedStyle(document.documentElement).getPropertyValue("--ease").trim();
-    return raw || fallback;
+    if (motionCache.ease === undefined) {
+      const raw = getComputedStyle(document.documentElement).getPropertyValue("--ease").trim();
+      motionCache.ease = raw || fallback;
+    }
+    return motionCache.ease;
   }
 
   /* --------------------------- accent and theme -------------------------- */
@@ -384,10 +391,17 @@
     setVar(strip, "--second-rgb", H.rgbString(state.second));
     setData(slot, "corner", state.corner);
 
-    const zoom = String(state.scale / 100);
-    if (strip.__zoom !== zoom) {
-      strip.style.zoom = zoom;
-      strip.__zoom = zoom;
+    // Zoom changes the layout box, so only the real overlay window uses it.
+    // Browser previews scale the fixed design with a transform instead.
+    if (mount === overlayMount) {
+      const zoom = String(state.scale / 100);
+      if (strip.__zoom !== zoom) {
+        strip.style.zoom = zoom;
+        strip.__zoom = zoom;
+      }
+    } else if (strip.style.zoom) {
+      strip.style.zoom = "";
+      strip.__zoom = "";
     }
 
     const shown = visibleKeys(state.show, mount.maxRows);
@@ -440,7 +454,9 @@
       const availW = Math.max(100, stage.clientWidth - gutter);
       const natural = Math.min(1, availH / stripH, availW / stripW);
       let scale = natural;
-      if (!isMini) {
+      if (isMini) {
+        scale = Math.min(natural * (state.scale / 100), 1.1);
+      } else {
         const limit = Math.min(availH / stripH, availW / stripW, 1.12);
         scale = Math.min(limit, natural * (state.scale / 100));
       }
@@ -834,8 +850,11 @@
   function initials(name) {
     const parts = String(name).replace(/[^A-Za-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean);
     if (!parts.length) return "??";
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return (parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase();
+    // A year or a sequel number is not a word: "Counter-Strike 2" reads CS.
+    const words = parts.filter(function (part) { return /[A-Za-z]/.test(part); });
+    const list = words.length ? words : parts;
+    if (list.length === 1) return list[0].slice(0, 2).toUpperCase();
+    return (list[0].charAt(0) + list[1].charAt(0)).toUpperCase();
   }
 
   function findProfile(id) {
@@ -850,15 +869,36 @@
     };
   }
 
+  function profileControl(grid, kind, id) {
+    const nodes = grid.querySelectorAll(kind === "apply" ? "[data-apply]" : "[data-delete]");
+    for (let i = 0; i < nodes.length; i++) {
+      if (nodes[i].dataset[kind] === id) return nodes[i];
+    }
+    return null;
+  }
+
+  function restoreProfileFocus(grid, kind, id) {
+    if (!kind) return;
+    const same = profileControl(grid, kind, id) || profileControl(grid, "apply", id);
+    if (same) { same.focus(); return; }
+    const first = grid.querySelector("[data-apply]");
+    if (first) first.focus();
+    else if ($("profileName")) $("profileName").focus();
+  }
+
   function renderProfiles() {
     if (IS_OVERLAY) return;
     const grid = $("profilesGrid");
     if (!grid) return;
+    const focused = document.activeElement;
+    const focusKind = focused && focused.dataset ? (focused.dataset.apply ? "apply" : focused.dataset.delete ? "delete" : "") : "";
+    const focusId = focusKind ? (focused.dataset.apply || focused.dataset.delete) : "";
     if (!state.profiles.length) {
       grid.innerHTML = '<div class="card profile-empty">' + esc(t("profiles.none")) + '</div>';
       seenProfiles = {};
       lastRenderedActive = activeProfileId;
       updateActiveChip();
+      restoreProfileFocus(grid, focusKind, focusId);
       return;
     }
     const entering = {};
@@ -890,6 +930,7 @@
     seenProfiles = current;
     lastRenderedActive = activeProfileId;
     updateActiveChip();
+    restoreProfileFocus(grid, focusKind, focusId);
   }
 
   function applyProfile(id, fromGame) {
@@ -1346,7 +1387,7 @@
       const timer = controller ? setTimeout(function () { controller.abort(); }, 12000) : null;
       let data = null;
       try {
-        const response = await fetch("https://api.github.com/repos/Styxiasy/AMD-Liquid-HUD/releases/latest", {
+        const response = await fetch("https://api.github.com/repos/Styxiasy/Liquid-Hud/releases/latest", {
           headers: { Accept: "application/vnd.github+json" },
           cache: "no-store",
           signal: controller ? controller.signal : undefined
@@ -1597,35 +1638,53 @@
 
   function switchTab(tab, initial) {
     if (IS_OVERLAY || !H.TABS.includes(tab)) return;
-    if (tab === activeTab && !initial) return;
+    const previous = activeTab;
+    if (tab === previous && !initial) return;
+    const fromIndex = H.TABS.indexOf(previous);
+    const toIndex = H.TABS.indexOf(tab);
     activeTab = tab;
     state.tab = tab;
     clearTimeout(viewLeaveTimer);
     viewLeaveTimer = null;
+    const rtl = document.documentElement.dir === "rtl";
+    const forward = rtl ? toIndex < fromIndex : toIndex > fromIndex;
+    const dirClass = toIndex === fromIndex ? "" : (forward ? "is-forward" : "is-back");
     const leaveMs = initial ? 0 : motionMs("--dur-fast", 150);
     const views = document.querySelectorAll(".view");
-    let hasLeaving = false;
+    let leavingView = null;
     for (let i = 0; i < views.length; i++) {
       const view = views[i];
       const wasActive = view.classList.contains("is-active");
       const next = view.dataset.view === tab;
-      view.classList.remove("is-leaving");
+      view.classList.remove("is-leaving", "is-forward", "is-back");
       if (next) {
         view.classList.add("is-active");
+        if (dirClass) view.classList.add(dirClass);
       } else {
         view.classList.remove("is-active");
         if (wasActive && leaveMs > 0) {
           view.classList.add("is-leaving");
-          hasLeaving = true;
+          if (dirClass) view.classList.add(dirClass);
+          leavingView = view;
         }
       }
     }
-    if (hasLeaving) {
-      viewLeaveTimer = setTimeout(function () {
+    if (leavingView) {
+      const clearLeaving = function () {
         viewLeaveTimer = null;
         const leaving = document.querySelectorAll(".view.is-leaving");
-        for (let i = 0; i < leaving.length; i++) leaving[i].classList.remove("is-leaving");
-      }, leaveMs + 20);
+        for (let i = 0; i < leaving.length; i++) {
+          leaving[i].classList.remove("is-leaving", "is-forward", "is-back");
+        }
+      };
+      // Animation end is the true signal; the timer is only a fallback for
+      // a view that never animates (hidden tab, reduced motion).
+      leavingView.addEventListener("animationend", function onEnd(event) {
+        if (event.target !== leavingView) return;
+        leavingView.removeEventListener("animationend", onEnd);
+        clearLeaving();
+      });
+      viewLeaveTimer = setTimeout(clearLeaving, leaveMs + 120);
     }
     const tabs = document.querySelectorAll(".tab");
     for (let i = 0; i < tabs.length; i++) {
@@ -1649,6 +1708,109 @@
     if (TAURI || IS_OVERLAY) return;
     const scale = Math.min(1, (window.innerWidth - 16) / 1140, (window.innerHeight - 16) / 720);
     document.documentElement.style.setProperty("--fit-scale", Math.max(0.45, scale).toFixed(4));
+  }
+
+  function bindProfileEvents() {
+    $("autoProfiles").addEventListener("change", function (event) {
+      state.autoProfiles = event.target.checked;
+      persist();
+      showToast(state.autoProfiles ? t("toast.profilesAutoOn") : t("toast.profilesAutoOff"));
+    });
+    $("clearActiveGame").addEventListener("click", function () { clearActiveGame(false, false); });
+    $("profilesGrid").addEventListener("click", function (event) {
+      const apply = event.target.closest("[data-apply]");
+      if (apply) { applyProfile(apply.dataset.apply, false); return; }
+      const remove = event.target.closest("[data-delete]");
+      if (remove) {
+        const id = remove.dataset.delete;
+        const card = remove.closest(".profile-card");
+        const wait = motionMs("--dur-fast", 150);
+        if (card && wait > 0 && !card.classList.contains("is-leaving")) {
+          card.classList.add("is-leaving");
+          setTimeout(function () { deleteProfile(id); }, wait + 20);
+        } else {
+          deleteProfile(id);
+        }
+      }
+    });
+    $("profileForm").addEventListener("submit", function (event) {
+      event.preventDefault();
+      const nameInput = $("profileName");
+      const exeInput = $("profileExe");
+      const exe = exeInput.value.trim().toLowerCase();
+      const name = nameInput.value.trim() || exe.replace(/\.exe$/i, "");
+      if (!H.EXE_PATTERN.test(exe)) {
+        showToast(t("toast.exeFormat"), "error");
+        exeInput.focus();
+        return;
+      }
+      if (state.profiles.some(function (p) { return p.exe === exe; })) {
+        showToast(t("toast.exeExists", { exe: exe }), "error");
+        exeInput.focus();
+        return;
+      }
+      if (state.profiles.length >= 30) {
+        showToast(t("toast.profilesFull"), "error");
+        return;
+      }
+      let id = "p" + Date.now().toString(36);
+      while (findProfile(id)) id += "x";
+      state.profiles.unshift({
+        id: id, name: name.slice(0, 40), exe: exe, tag: "Custom",
+        accent: state.accent, second: state.second, skin: state.skin,
+        preset: state.preset === "custom" ? "essential" : state.preset,
+        corner: state.corner, chart: state.chart
+      });
+      persist();
+      renderProfiles();
+      event.target.reset();
+      showToast(t("toast.profileSaved", { name: name }), "ok");
+    });
+  }
+
+  function bindSystemEvents() {
+    $("pollControl").addEventListener("click", function (event) {
+      const button = event.target.closest("[data-poll]");
+      if (button) setPoll(Number(button.dataset.poll));
+    });
+    $("csvToggle").addEventListener("change", function (event) { setCsv(event.target.checked, false); });
+    $("clickThrough").addEventListener("change", function (event) { setClickThrough(event.target.checked); });
+    $("autoOverlay").addEventListener("change", function (event) { setAutoOverlay(event.target.checked); });
+    $("autostartToggle").addEventListener("change", function (event) { setAutostart(event.target.checked); });
+    $("reduceMotion").addEventListener("change", function (event) {
+      state.reduceMotion = event.target.checked;
+      persist();
+      renderSettingsUI();
+      showToast(state.reduceMotion ? t("toast.motionReduced") : t("toast.motionRestored"));
+    });
+
+    $("hotkeyButton").addEventListener("click", function () {
+      if (hotkeyCapture) { stopHotkeyCapture(); return; }
+      hotkeyCapture = true;
+      renderSettingsUI();
+      showToast(t("toast.hotkeyPrompt"));
+    });
+
+    $("resetButton").addEventListener("click", function () {
+      const button = $("resetButton");
+      if (!resetArmed) {
+        resetArmed = true;
+        button.classList.add("is-armed");
+        button.textContent = t("system.resetConfirm");
+        clearTimeout(resetTimer);
+        resetTimer = setTimeout(function () {
+          resetArmed = false;
+          button.classList.remove("is-armed");
+          button.textContent = t("system.reset");
+        }, 5000);
+        return;
+      }
+      resetArmed = false;
+      clearTimeout(resetTimer);
+      button.classList.remove("is-armed");
+      button.textContent = t("system.reset");
+      resetEverything();
+    });
   }
 
   function bindEvents() {
@@ -1787,104 +1949,8 @@
     });
     $("resetLookButton").addEventListener("click", resetLook);
 
-    $("autoProfiles").addEventListener("change", function (event) {
-      state.autoProfiles = event.target.checked;
-      persist();
-      showToast(state.autoProfiles ? t("toast.profilesAutoOn") : t("toast.profilesAutoOff"));
-    });
-    $("clearActiveGame").addEventListener("click", function () { clearActiveGame(false, false); });
-    $("profilesGrid").addEventListener("click", function (event) {
-      const apply = event.target.closest("[data-apply]");
-      if (apply) { applyProfile(apply.dataset.apply, false); return; }
-      const remove = event.target.closest("[data-delete]");
-      if (remove) {
-        const id = remove.dataset.delete;
-        const card = remove.closest(".profile-card");
-        const wait = motionMs("--dur-fast", 150);
-        if (card && wait > 0 && !card.classList.contains("is-leaving")) {
-          card.classList.add("is-leaving");
-          setTimeout(function () { deleteProfile(id); }, wait + 20);
-        } else {
-          deleteProfile(id);
-        }
-      }
-    });
-    $("profileForm").addEventListener("submit", function (event) {
-      event.preventDefault();
-      const nameInput = $("profileName");
-      const exeInput = $("profileExe");
-      const exe = exeInput.value.trim().toLowerCase();
-      const name = nameInput.value.trim() || exe.replace(/\.exe$/i, "");
-      if (!/^[a-z0-9][a-z0-9._ -]{0,63}\.exe$/i.test(exe)) {
-        showToast(t("toast.exeFormat"), "error");
-        exeInput.focus();
-        return;
-      }
-      if (state.profiles.some(function (p) { return p.exe === exe; })) {
-        showToast(t("toast.exeExists", { exe: exe }), "error");
-        exeInput.focus();
-        return;
-      }
-      if (state.profiles.length >= 30) {
-        showToast(t("toast.profilesFull"), "error");
-        return;
-      }
-      let id = "p" + Date.now().toString(36);
-      while (findProfile(id)) id += "x";
-      state.profiles.unshift({
-        id: id, name: name.slice(0, 40), exe: exe, tag: "Custom",
-        accent: state.accent, second: state.second, skin: state.skin,
-        preset: state.preset === "custom" ? "essential" : state.preset,
-        corner: state.corner, chart: state.chart
-      });
-      persist();
-      renderProfiles();
-      event.target.reset();
-      showToast(t("toast.profileSaved", { name: name }), "ok");
-    });
-
-    $("pollControl").addEventListener("click", function (event) {
-      const button = event.target.closest("[data-poll]");
-      if (button) setPoll(Number(button.dataset.poll));
-    });
-    $("csvToggle").addEventListener("change", function (event) { setCsv(event.target.checked, false); });
-    $("clickThrough").addEventListener("change", function (event) { setClickThrough(event.target.checked); });
-    $("autoOverlay").addEventListener("change", function (event) { setAutoOverlay(event.target.checked); });
-    $("autostartToggle").addEventListener("change", function (event) { setAutostart(event.target.checked); });
-    $("reduceMotion").addEventListener("change", function (event) {
-      state.reduceMotion = event.target.checked;
-      persist();
-      renderSettingsUI();
-      showToast(state.reduceMotion ? t("toast.motionReduced") : t("toast.motionRestored"));
-    });
-
-    $("hotkeyButton").addEventListener("click", function () {
-      if (hotkeyCapture) { stopHotkeyCapture(); return; }
-      hotkeyCapture = true;
-      renderSettingsUI();
-      showToast(t("toast.hotkeyPrompt"));
-    });
-
-    $("resetButton").addEventListener("click", function () {
-      const button = $("resetButton");
-      if (!resetArmed) {
-        resetArmed = true;
-        button.classList.add("is-armed");
-        button.textContent = t("system.resetConfirm");
-        clearTimeout(resetTimer);
-        resetTimer = setTimeout(function () {
-          resetArmed = false;
-          button.classList.remove("is-armed");
-          button.textContent = t("system.reset");
-        }, 5000);
-        return;
-      }
-      resetArmed = false;
-      clearTimeout(resetTimer);
-      button.classList.remove("is-armed");
-      button.textContent = t("system.reset");
-      resetEverything();
-    });
+    bindProfileEvents();
+    bindSystemEvents();
 
     window.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("visibilitychange", function () {

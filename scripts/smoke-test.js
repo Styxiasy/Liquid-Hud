@@ -173,7 +173,7 @@ function check(condition, message) {
         return Promise.resolve({
           ok: true,
           json: function () {
-            return Promise.resolve({ tag_name: "v99.0.0", html_url: "https://github.com/Styxiasy/AMD-Liquid-HUD/releases/tag/v99.0.0" });
+            return Promise.resolve({ tag_name: "v99.0.0", html_url: "https://github.com/Styxiasy/Liquid-Hud/releases/tag/v99.0.0" });
           }
         });
       };

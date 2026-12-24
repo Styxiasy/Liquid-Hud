@@ -24,8 +24,9 @@
 // On a hybrid laptop the adapter with the most dedicated memory is chosen, so
 // the discrete card is reported instead of the integrated graphics.
 //
-// CPU temperature is never reported: Windows gives ordinary programs no CPU die
-// temperature, and nothing here would invent one.
+// CPU temperature has no plain Win32 source. It comes from Ryzen Tctl through
+// the optional PawnIO helper in cputemp.rs; when that helper is not installed
+// the field is left out and the interface draws "--".
 //
 // FPS and frame time come from ETW instead, in fps.rs. They are present only
 // when that session could be started: Windows allows it for administrators and

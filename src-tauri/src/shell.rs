@@ -1,4 +1,4 @@
-// Two windows, the way the tools he is used to work: a normal window for
+// Two windows, the way the user expects the tools to work: a normal window for
 // settings, and a separate strip that lives over the game.
 //
 // The strip is the part that has to behave. It is created once, hidden, and it
@@ -23,7 +23,7 @@ pub const OVERLAY: &str = "overlay";
 
 /// The page's "switch to the overlay when a game starts" switch. On by default,
 /// because that is the behaviour that makes sense; the switch only exists for
-/// the case where he wants the settings window to stay put.
+/// the case where the user wants the settings window to stay put.
 static GAME_SWITCH: AtomicBool = AtomicBool::new(true);
 /// Whether the FPS reading is on. The frame-timing session is the heaviest thing
 /// this app does, so it runs only when a game is in front and this is true.
@@ -33,13 +33,13 @@ static OVERLAY_SHOWN: AtomicBool = AtomicBool::new(false);
 /// Whether the strip ignores the mouse. It starts on, which is how the strip is
 /// meant to behave over a game, and the switch in the settings window is the
 /// only thing that changes it. The settings window itself is never
-/// click-through: a window the user cannot click is a window he cannot use to
-/// undo this.
+/// click-through: a window the user cannot click is a window the user cannot
+/// use to undo this.
 static CLICK_THROUGH: AtomicBool = AtomicBool::new(true);
 
 /// Whether the game in front has taken the display for itself. Nothing of ours
 /// can be drawn over that, so the strip stays hidden instead of being shown
-/// where he cannot see it.
+/// where the user cannot see it.
 static EXCLUSIVE: AtomicBool = AtomicBool::new(false);
 /// The game window the strip belongs to, as a raw HWND, or 0 when no game has
 /// the foreground. The strip is only ever shown over that window.
@@ -77,7 +77,7 @@ pub fn sync_fps() {
     }
 }
 
-/// The settings window is the app he can go back to: a taskbar button, its own
+/// The settings window is the app the user can go back to: a taskbar button, its own
 /// place in Alt-Tab, and no always-on-top. It draws its own title bar, so the
 /// window is created without a caption and the page supplies the three buttons,
 /// the drag area and the resize edges. Windows still owns the behaviour around
@@ -224,7 +224,7 @@ pub fn watch_foreground(app: AppHandle) {
 }
 
 /// One key, two jobs. With no game in front, a minimized settings window is
-/// what he is most likely missing, so the hotkey brings it back. Inside a game
+/// what the user is most likely missing, so the hotkey brings it back. Inside a game
 /// it shows and hides the strip.
 pub fn hotkey(app: &AppHandle) {
     if !GAME_ACTIVE.load(Ordering::Relaxed) && main_minimized(app) {
@@ -302,9 +302,9 @@ fn minimize_main(app: &AppHandle) {
     let _ = window.minimize();
 }
 
-/// Brings the settings window back without giving it the focus: he may have
-/// alt-tabbed somewhere else, and stealing the foreground from what he is
-/// looking at would be worse than leaving the window minimized.
+/// Brings the settings window back without giving it the focus: the user may
+/// have alt-tabbed somewhere else, and stealing the foreground from what the
+/// user is looking at would be worse than leaving the window minimized.
 fn restore_main(app: &AppHandle) {
     let Some(window) = app.get_webview_window(MAIN) else {
         return;
@@ -316,8 +316,8 @@ fn restore_main(app: &AppHandle) {
             raw::restore_no_activate(hwnd);
 
             // SW_SHOWNOACTIVATE does not always lift a minimized window, and a
-            // settings window he cannot get back is worse than a window that
-            // takes the focus for a moment.
+            // settings window the user cannot get back is worse than a window
+            // that takes the focus for a moment.
             if raw::is_minimized(hwnd) {
                 raw::restore(hwnd);
             }

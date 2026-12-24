@@ -99,7 +99,7 @@
      toward "hot" as load and heat rise, so each brand keeps its own hue. */
   const GPU_THEMES = {
     nvidia: { id: "nvidia", name: "NVIDIA Green", accent: "#76b900", second: "#b6ff3c", hot: "#d4ff00" },
-    amd: { id: "amd", name: "AMD Red", accent: "#ff3b30", second: "#ff8a5c", hot: "#ff2d1f" }
+    amd: { id: "amd", name: "AMD Red", accent: "#d62839", second: "#ff8a5c", hot: "#ff7b6b" }
   };
 
   const CORNERS = [
@@ -274,11 +274,6 @@
     return clamp(Math.round(wanted), SCALE_MIN, SCALE_MAX);
   }
 
-  function sizePreset(name) {
-    const presets = { small: 85, normal: 100, large: 130 };
-    return Object.prototype.hasOwnProperty.call(presets, name) ? presets[name] : SCALE_DEFAULT;
-  }
-
   /* Kept for the old callers: every finite point in order, no gaps. */
   function sparkPoints(series, capacity, options) {
     const geometry = sparkGeometry(series, capacity, options);
@@ -389,12 +384,14 @@
      smooth and every preview session sees the same attractive curves. */
   function makeDemoStats(tick) {
     const t = Number.isFinite(tick) ? tick : 0;
-    const wave = function (phase, amplitude) { return Math.sin(t * 0.16 + phase) * amplitude; };
-    const gpuUsage = clamp(68 + wave(0, 13) + wave(2.3, 4), 12, 99);
-    const gpuTemp = clamp(66 + wave(0.4, 3) + wave(2.1, 1), 45, 90);
-    const gpuPower = clamp(224 + wave(0.7, 26) + wave(3.1, 9), 70, 340);
-    const cpuUsage = clamp(34 + wave(1.1, 11) + wave(4.4, 3), 6, 95);
-    const fps = clamp(144 + wave(1.7, 5) + wave(5.2, 2), 80, 200);
+    // Each reading drifts at its own speed, so the demo charts do not all
+    // draw the same wave at the same time.
+    const wave = function (phase, amplitude, speed) { return Math.sin(t * speed + phase) * amplitude; };
+    const gpuUsage = clamp(68 + wave(0, 13, 0.16) + wave(2.3, 4, 0.29), 12, 99);
+    const gpuTemp = clamp(66 + wave(0.4, 3, 0.11) + wave(2.1, 1, 0.23), 45, 90);
+    const gpuPower = clamp(224 + wave(0.7, 26, 0.19) + wave(3.1, 9, 0.33), 70, 340);
+    const cpuUsage = clamp(34 + wave(1.1, 11, 0.13) + wave(4.4, 3, 0.27), 6, 95);
+    const fps = clamp(144 + wave(1.7, 5, 0.24) + wave(5.2, 2, 0.37), 80, 200);
     const round1 = function (value) { return Math.round(value * 10) / 10; };
 
     return normalizeStats({
@@ -403,17 +400,17 @@
       cpu_name: "Ryzen 7 7800X3D",
       gpu_usage: round1(gpuUsage),
       gpu_temperature: round1(gpuTemp),
-      gpu_hotspot: round1(clamp(gpuTemp + 13 + wave(1.4, 1.5), 55, 105)),
+      gpu_hotspot: round1(clamp(gpuTemp + 13 + wave(1.4, 1.5, 0.31), 55, 105)),
       gpu_power: round1(gpuPower),
-      gpu_fan_rpm: Math.round(clamp(1460 + wave(0.2, 240) + wave(2.8, 60), 600, 3000)),
+      gpu_fan_rpm: Math.round(clamp(1460 + wave(0.2, 240, 0.09) + wave(2.8, 60, 0.21), 600, 3000)),
       gpu_clock: Math.round(clamp(2420 + (gpuUsage - 68) * 6, 900, 2900)),
       vram_clock: 2500,
-      vram_used: round1(clamp(8.2 + wave(0.5, 0.7), 2, 15.4)),
+      vram_used: round1(clamp(8.2 + wave(0.5, 0.7, 0.15), 2, 15.4)),
       vram_total: 24,
       cpu_usage: round1(cpuUsage),
-      cpu_temperature: round1(clamp(57 + wave(0.8, 4) + wave(3.4, 1), 38, 92)),
+      cpu_temperature: round1(clamp(57 + wave(0.8, 4, 0.17) + wave(3.4, 1, 0.25), 38, 92)),
       cpu_clock: Math.round(clamp(4650 + (cpuUsage - 34) * 22, 3000, 5050)),
-      ram_used: round1(clamp(15.4 + wave(0.2, 0.4), 8, 30)),
+      ram_used: round1(clamp(15.4 + wave(0.2, 0.4, 0.07), 8, 30)),
       ram_total: 32,
       game_fps: round1(fps),
       frame_time: round1(1000 / fps)
@@ -635,7 +632,8 @@
     if (!tag) return { latest: "", url: "", newer: false, checked: true };
     const latest = tag.replace(/^v/i, "");
     const newer = compareVersions(latest, current) > 0;
-    const safeUrl = /^https:\/\/github\.com\/Styxiasy\/AMD-Liquid-HUD\/releases\//i.test(url) ? url : "https://github.com/Styxiasy/AMD-Liquid-HUD/releases";
+    const fallback = "https://github.com/Styxiasy/Liquid-Hud/releases";
+    const safeUrl = /^https:\/\/github\.com\/Styxiasy\/(Liquid-Hud|AMD-Liquid-HUD)\/releases\//i.test(url) ? url : fallback;
     return { latest: latest, url: safeUrl, newer: newer, checked: true };
   }
 
@@ -746,7 +744,7 @@
 
   const api = {
     HEX: HEX,
-    HISTORY_CAPACITY: HISTORY_CAPACITY,
+    EXE_PATTERN: EXE_PATTERN,
     SCALE_MIN: SCALE_MIN,
     SCALE_MAX: SCALE_MAX,
     SCALE_DEFAULT: SCALE_DEFAULT,
@@ -782,7 +780,6 @@
     GPU_THEMES: GPU_THEMES,
     themeFromPair: themeFromPair,
     clampScale: clampScale,
-    sizePreset: sizePreset,
     sparkPoints: sparkPoints,
     sparkGeometry: sparkGeometry,
     normalizeStats: normalizeStats,

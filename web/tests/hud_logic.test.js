@@ -209,13 +209,16 @@ test("version comparison orders releases and handles v prefixes", () => {
 });
 
 test("the update check trusts only GitHub release links and flags newer tags", () => {
-  const newer = H.updateFromRelease("4.1.0", { tag_name: "v4.2.0", html_url: "https://github.com/Styxiasy/AMD-Liquid-HUD/releases/tag/v4.2.0" });
+  const base = "https://github.com/Styxiasy/Liquid-Hud";
+  const newer = H.updateFromRelease("4.1.0", { tag_name: "v4.2.0", html_url: base + "/releases/tag/v4.2.0" });
   assert.equal(newer.newer, true);
   assert.equal(newer.latest, "4.2.0");
   assert.match(newer.url, /releases\/tag\/v4\.2\.0$/);
+  const legacy = H.updateFromRelease("4.1.0", { tag_name: "v4.2.0", html_url: "https://github.com/Styxiasy/AMD-Liquid-HUD/releases/tag/v4.2.0" });
+  assert.match(legacy.url, /AMD-Liquid-HUD\/releases\/tag\/v4\.2\.0$/);
   const current = H.updateFromRelease("4.1.0", { tag_name: "v4.1.0", html_url: "https://evil.example/x" });
   assert.equal(current.newer, false);
-  assert.equal(current.url, "https://github.com/Styxiasy/AMD-Liquid-HUD/releases");
+  assert.equal(current.url, base + "/releases");
   const broken = H.updateFromRelease("4.1.0", null);
   assert.equal(broken.newer, false);
   assert.equal(broken.checked, true);
